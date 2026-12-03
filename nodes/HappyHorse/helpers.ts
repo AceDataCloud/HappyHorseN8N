@@ -93,6 +93,12 @@ export function taskIds(value: unknown): string[] {
     throw new Error("Provide between 1 and 50 task IDs");
   return ids;
 }
+export function sameTaskId(left: string, right: string): boolean {
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  return uuid.test(left) && uuid.test(right)
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}
 export function callback(options: IDataObject, body: IDataObject): void {
   if (options.callbackUrl) {
     const url = publicUrl(options.callbackUrl, "Callback URL");
@@ -103,30 +109,49 @@ export function callback(options: IDataObject, body: IDataObject): void {
 }
 export function taskResult(record: IDataObject): IDataObject {
   const response = object(record.response);
-  const state = String(record.state ?? record.status ?? "").toLowerCase();
-  const failed =
-    response.success === false ||
-    record.success === false ||
-    Boolean(response.error) ||
-    Boolean(record.error) ||
-    ["failed", "error", "cancelled", "canceled"].includes(state);
-  const data =
-    response.data ??
-    (typeof response.audio_url === "string"
-      ? { audio_url: response.audio_url }
-      : null);
-  const complete =
-    !failed &&
-    (response.success === true ||
-      ["succeeded", "success", "completed", "complete"].includes(state) ||
-      (Boolean(record.finished_at) && data !== null));
+  const data = response.data ?? (typeof response.video_url === "string"
+    ? { video_url: response.video_url }
+    : null);
+  const items = Array.isArray(data) ? data : data ? [data] : [];
+  const states = [
+    record.state,
+    record.status,
+    response.state,
+    response.status,
+    ...items.flatMap((item) => [object(item).state, object(item).status]),
+  ]
+    .filter((state): state is string => typeof state === "string" && !!state)
+    .map((state) => state.toLowerCase());
+  const active = states.some((state) =>
+    ["pending", "queued", "running", "processing", "in_progress", "submitted"].includes(state),
+  );
+  const error = response.error ?? record.error;
+  const hasError = error !== null && typeof error === "object"
+    ? Object.keys(error).length > 0
+    : Boolean(error);
+  const finishedAt = typeof record.finished_at === "number" && Number.isFinite(record.finished_at);
+  const failed = hasError || states.some((state) =>
+    ["failed", "error", "cancelled", "canceled", "rejected"].includes(state),
+  ) || (finishedAt && (response.success === false || record.success === false));
+  const successSignal = response.success === true || record.success === true || states.some((state) =>
+    ["succeeded", "success", "completed", "complete", "succeed", "finished"].includes(state),
+  );
+  const hasVideo = items.some((item) => {
+    const url = object(item).video_url;
+    return typeof url === "string" && /^https?:\/\//i.test(url);
+  });
+  const terminal = finishedAt && !failed && !active && successSignal;
+  const missingVideo = terminal && !hasVideo;
+  const complete = terminal && hasVideo;
   return {
     taskId: record.id ?? record.task_id ?? "",
-    status: failed ? "failed" : complete ? "succeeded" : "processing",
-    finished: failed || complete,
-    successful: failed ? false : complete ? true : null,
-    data,
-    error: response.error ?? record.error ?? null,
+    status: failed || missingVideo ? "failed" : complete ? "succeeded" : "processing",
+    finished: failed || missingVideo || complete,
+    successful: failed || missingVideo ? false : complete ? true : null,
+    data: complete ? data : null,
+    error: missingVideo
+      ? { code: "missing_video", message: "The completed task did not return a video URL." }
+      : failed ? error ?? { code: "task_failed", message: "The task failed; inspect its task or trace ID." } : null,
     traceId: record.trace_id ?? response.trace_id ?? null,
     cost: response.cost ?? null,
   };
@@ -161,6 +186,7 @@ export async function request(
         ...(method === "GET" ? { qs: body } : { body }),
         headers,
         json: true,
+        disableFollowRedirect: true,
         timeout: 60000,
       },
     );

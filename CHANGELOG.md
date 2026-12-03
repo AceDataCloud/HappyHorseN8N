@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- Require a completed task and video URL before reporting success; validate task identities while preserving raw output for matching tasks.
+- Prevent redirects in authenticated requests and verify onboarding text according to each published version.
+
 ## 0.1.5
 
 - Clarify how to create the first API key from the General application card.

@@ -12,6 +12,12 @@ const parts = version.split('.').map(Number);
 const firstDifference = parts.findIndex((part, index) => part !== introduced[index]);
 const hasShortName = firstDifference < 0 || parts[firstDifference] > introduced[firstDifference];
 const expectedDisplayName = hasShortName ? "HappyHorse" : "HappyHorse by Ace Data Cloud";
+const atLeast = (target) => {
+  const index = parts.findIndex((part, i) => part !== target[i]);
+  return index < 0 || parts[index] > target[index];
+};
+const keyInstruction = atLeast([0, 1, 5]) ? "Create API Key"
+  : atLeast([0, 1, 4]) ? "General application" : "Initialize General Application";
 const directory = "artifacts/published";
 await mkdir(directory, { recursive: true });
 async function get(url) {
@@ -80,7 +86,7 @@ const discovery = manifest.n8n.nodes.map((path) => {
 });
 const readme = read("README.md");
 for (const text of [
-  "Initialize General Application",
+  keyInstruction,
   "Manage Keys",
   "Allowed APIs",
   "utm_source=opensource",

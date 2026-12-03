@@ -61,6 +61,7 @@ test("generation submits once asynchronously, keeps model selection and input pa
   assert.equal(ctx.calls[0].url, "https://api.acedata.cloud/happyhorse/videos");
   assert.equal(ctx.calls[0].credential, "aceDataHappyHorseApi");
   assert.equal(ctx.calls[0].body.async, true);
+  assert.equal(ctx.calls[0].disableFollowRedirect, true);
   assert.equal(
     ctx.calls[0].body.model ?? ctx.calls[0].headers.model,
     create.model,
@@ -85,14 +86,12 @@ test("credential is masked and tested with a query-only empty batch", () => {
 test("task states distinguish acknowledgment, processing, success and failure", () => {
   assert.equal(taskResult({ id: "a", success: true }).finished, false);
   assert.equal(taskResult({ id: "a", response: { data: [] } }).finished, false);
-  assert.equal(
-    taskResult({
-      id: "a",
-      finished_at: 1,
-      response: { data: [{ url: "https://example.com/a.png" }] },
-    }).status,
-    "succeeded",
-  );
+  const completed = taskResult({ id: "a", finished_at: 1700000000,
+    response: { success: true, data: [{ state: "succeeded", video_url: "https://example.com/a.mp4" }],
+      cost: { amount: 1, currency: "credit" } } });
+  assert.equal(completed.status, "succeeded");
+  assert.equal(completed.data[0].video_url, "https://example.com/a.mp4");
+  assert.equal(completed.cost.amount, 1);
   assert.equal(
     taskResult({
       id: "a",
@@ -101,17 +100,22 @@ test("task states distinguish acknowledgment, processing, success and failure", 
     }).status,
     "failed",
   );
-  const voice = taskResult({
-    id: "a",
-    finished_at: 1,
-    response: {
-      audio_url: "https://example.com/a.mp3",
-      cost: { amount: 1, currency: "credit" },
-    },
-  });
-  assert.equal(voice.status, "succeeded");
-  assert.equal(voice.data.audio_url, "https://example.com/a.mp3");
-  assert.equal(voice.cost.amount, 1);
+  const pending = taskResult({ id: "a", finished_at: null,
+    response: { success: true, data: [{ state: "processing", video_url: "https://example.com/preview.mp4" }] } });
+  assert.equal(pending.status, "processing");
+  assert.equal(pending.data, null);
+  for (const finished_at of [undefined, null, "1700000000", NaN, Infinity]) {
+    const result = taskResult({ id: "a", finished_at,
+      response: { success: true, data: [{ state: "succeeded", video_url: "https://example.com/preview.mp4" }] } });
+    assert.equal(result.status, "processing");
+    assert.equal(result.data, null);
+  }
+  for (const data of [[], [{ url: "https://example.com/image.jpg" }], [{ audio_url: "https://example.com/audio.mp3" }]]) {
+    const missing = taskResult({ id: "a", finished_at: 1700000000, response: { success: true, data } });
+    assert.equal(missing.status, "failed");
+    assert.equal(missing.error.code, "missing_video");
+    assert.equal(missing.data, null);
+  }
 });
 test("query emits failed task data instead of treating it as a successful generation", async () => {
   const ctx = context(
@@ -157,6 +161,28 @@ test("empty or excessive batch IDs and missing tasks fail clearly", async () => 
     ),
     /not found/i,
   );
+});
+
+test("single and batch queries reject wrong or duplicate task identities, including raw mode", async () => {
+  for (const record of [
+    { id: "other", response: { task_id: "other" } },
+    { id: "requested", response: { task_id: "other" } },
+    { id: "requested", task_id: "other" },
+  ]) {
+    for (const simplify of [true, false]) {
+      const ctx = context({ resource: "task", operation: "get", taskId: "requested", simplify }, [record]);
+      await assert.rejects(node.execute.call(ctx), /different task ID/);
+    }
+  }
+  const duplicate = context({ resource: "task", operation: "getMany", taskIds: "a,b", simplify: true },
+    [{ items: [{ id: "a" }, { id: "a" }] }], { continueOnFail: true });
+  const [items] = await node.execute.call(duplicate);
+  assert.equal(items.length, 1);
+  assert.match(items[0].json.error, /duplicate task/);
+  const uuid = "abcdef12-3456-7890-abcd-ef1234567890";
+  const mixed = context({ resource: "task", operation: "get", taskId: uuid.toUpperCase(), simplify: false },
+    [{ id: uuid, response: { task_id: uuid.toUpperCase() } }]);
+  assert.equal((await node.execute.call(mixed))[0][0].json.id, uuid);
 });
 test("continue-on-fail preserves later inputs without retrying paid requests", async () => {
   const ctx = context(
