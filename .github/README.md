@@ -20,7 +20,7 @@ Maintained by **Ace Data Cloud**, connecting to **AceDataCloud's API**. This is 
 
 ## Installation
 
-In self-hosted n8n, open **Settings → Community nodes → Install**, enter `@acedatacloud/n8n-nodes-happyhorse`, review the package and install. To reproduce this release exactly, use `@acedatacloud/n8n-nodes-happyhorse@0.1.2`.
+In self-hosted n8n, open **Settings → Community nodes → Install**, enter `@acedatacloud/n8n-nodes-happyhorse`, review the package and install. To reproduce this release exactly, use `@acedatacloud/n8n-nodes-happyhorse@0.1.6`.
 
 See [n8n's installation guide](https://docs.n8n.io/integrations/community-nodes/installation-and-management/). n8n Cloud requires verified community nodes. npm publication and verification are separate; check the n8n node panel for current Cloud availability.
 
@@ -40,7 +40,7 @@ See [n8n's installation guide](https://docs.n8n.io/integrations/community-nodes/
 Search for **HappyHorse** after installation. Choose **HappyHorse**; the integration is maintained by Ace Data Cloud, not the model developer. Related search phrases are `happyhorse`, `happy horse`, `video generation`. These are discovery hints, not a claim about search rank or official approval.
 
 - **Self-hosted n8n:** follow [the official community-node installation instructions](https://docs.n8n.io/integrations/community-nodes/installation-and-management/gui-installation/) and install `@acedatacloud/n8n-nodes-happyhorse`. After installation, add a Manual Trigger (or use your existing trigger), then use its next **+** to find the node. This is a processing/query node, not a trigger.
-- **n8n Cloud:** HappyHorse 0.1.1 was present in the official production catalog on 2026-10-18; use [the verified-node picker](https://docs.n8n.io/integrations/community-nodes/installation-and-management/install-verified-community-nodes/) only when this package is officially available there. Do not paste an unverified package name into Cloud or treat npm publication as verification.
+- **n8n Cloud:** HappyHorse 0.1.5 was published in the verified community-node catalog on 2026-12-03. Check [the verified-node picker](https://docs.n8n.io/integrations/community-nodes/installation-and-management/install-verified-community-nodes/) for its current version; an npm release does not by itself update that listing.
 - Create **HappyHorse API** in n8n credentials, then paste your raw application API token into **API Token**. See [Credentials](#credentials) for account registration, finding the key in General Application and optional expiry/access/usage limits.
 
 ![Official n8n reference: add an action after a trigger](https://raw.githubusercontent.com/n8n-io/n8n-docs/4a84a4229f694c8565dcd0a9cd0af37623fa2cbc/docs/get-started/.gitbook/assets/build-your-first-workflow-get-weather-01.png)
@@ -61,8 +61,8 @@ The API-key screenshots below are real platform references; this README does not
 
 1. Open [Ace Data Cloud → Applications](https://platform.acedata.cloud/console/applications?utm_source=github&utm_medium=referral&utm_campaign=evergreen). Sign in, or register an account first.
 2. Find **General application**. A general key can use the services available to your account; a dedicated application's key is limited to its service. Check the required service/model access and [current pricing](https://platform.acedata.cloud/models?utm_source=github&utm_medium=referral&utm_campaign=evergreen).
-3. Copy the **API Key** from the application card, or open **Keys / Manage Keys → Create** to create a separate key for this integration. Give it a recognizable name so you can revoke or rotate it independently.
-4. When creating a key, review **Expiration Time**, **Set Usage Limitation**, and **Allowed APIs**. Enable only the restrictions you need, allow the operations you will call, then click **Create** and copy the token from the key list. Task lookup does not grant permission to submit a generation. Confirm the application's balance can cover your first request; any trial allowance is whatever your account currently displays.
+3. If no key is shown on the **General application** card, select **Create API Key** first. Copy the **API Key** from the application card, or open **Keys / Manage Keys → Create** to create a separate key for this integration. Give it a recognizable name so you can revoke or rotate it independently.
+4. When creating a separate key in **Keys / Manage Keys → Create**, review **Expiration Time**, **Set Usage Limitation**, and **Allowed APIs**. Enable only the restrictions you need, allow the operations you will call, then click **Create** and copy the token from the key list. Task lookup does not grant permission to submit a generation. Confirm the application's balance can cover your first request; any trial allowance is whatever your account currently displays.
 5. Copy only the token value, without quotation marks, spaces, or `Bearer `. An API Key / API Token field expects this raw value; only a manually configured HTTP `Authorization` header needs the `Bearer ` prefix. A `platform-...` account-management token cannot replace a generation API key.
 
 ![Copy an application API key or open Manage Keys](https://raw.githubusercontent.com/AceDataCloud/SunoDify/8d3d03570e73324220f111f7fe343da0792a8071/_assets/tutorial/get-api-key-en.png)
@@ -101,10 +101,10 @@ With **Simplify** enabled:
 
 - Generation returns `taskId`, `status: "submitted"`, `finished: false`, `successful: null` and `traceId`.
 - Task queries return `taskId`, `status` (`processing`, `succeeded` or `failed`), `finished`, `successful`, `data`, `error`, `traceId` and `cost`.
-- Final media URLs are inside `data`. Fish TTS responses with a top-level `audio_url` are exposed as `data.audio_url`.
+- Final video URLs are inside `data`. Success requires a numeric completion time and a `video_url`; unfinished previews are not exposed as finished data.
 - A submission acknowledgment is not a finished result. Continue only when `finished` is true and `successful` is true.
 
-Disable **Simplify** to receive the API response unchanged. Batch queries emit one item per task, preserving the relationship to the originating n8n input item.
+Disable **Simplify** to receive a matching API response unchanged. Both modes reject a response for a different or duplicate task ID. Batch queries emit one item per task, preserving the relationship to the originating n8n input item.
 
 ## Billing, retries and errors
 

@@ -6,6 +6,13 @@ import { execFileSync } from "node:child_process";
 const packageName = "@acedatacloud/n8n-nodes-happyhorse";
 const version = process.env.PACKAGE_VERSION || "0.1.1";
 assert.match(version, /^\d+\.\d+\.\d+$/);
+const parts = version.split(".").map(Number);
+const atLeast = (target) => {
+  const index = parts.findIndex((part, i) => part !== target[i]);
+  return index < 0 || parts[index] > target[index];
+};
+const keyInstruction = atLeast([0, 1, 5]) ? "Create API Key"
+  : atLeast([0, 1, 4]) ? "General application" : "Initialize General Application";
 const output = "artifacts/published-package";
 await mkdir(output, { recursive: true });
 
@@ -84,7 +91,7 @@ for (const path of [...manifest.n8n.nodes, ...manifest.n8n.credentials]) {
 }
 const readme = readFile("README.md");
 for (const text of [
-  "Initialize General Application",
+  keyInstruction,
   "Manage Keys",
   "Expiration Time",
   "Allowed APIs",
